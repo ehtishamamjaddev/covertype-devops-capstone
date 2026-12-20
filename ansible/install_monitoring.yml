@@ -1,0 +1,82 @@
+---
+- name: Install and verify standardized monitoring/diagnostic packages across all running containers
+  hosts: app_containers
+  gather_facts: false
+  vars:
+    monitoring_packages:
+      - curl
+      - htop
+      - net-tools
+
+  tasks:
+    - name: Detect container OS family (Debian vs Alpine)
+      ansible.builtin.raw: >
+        if [ -f /etc/alpine-release ]; then echo alpine;
+        elif [ -f /etc/debian_version ]; then echo debian;
+        else echo unknown; fi
+      register: os_detect
+      changed_when: false
+
+    - name: Set detected os_family fact
+      ansible.builtin.set_fact:
+        container_os: "{{ os_detect.stdout | trim }}"
+
+    - name: Display container target OS
+      ansible.builtin.debug:
+        msg: "Target {{ inventory_hostname }} detected OS family: {{ container_os }}"
+
+    - name: Install monitoring packages on Debian-based containers (apt-get, idempotent)
+      ansible.builtin.raw: |
+        set -e
+        MISSING=""
+        for pkg in {{ monitoring_packages | join(' ') }}; do
+          dpkg -s "$pkg" >/dev/null 2>&1 || MISSING="$MISSING $pkg"
+        done
+        if [ -n "$MISSING" ]; then
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends $MISSING
+          rm -rf /var/lib/apt/lists/*
+          echo "INSTALLED:$MISSING"
+        else
+          echo "ALREADY_PRESENT"
+        fi
+      register: debian_install
+      when: container_os == 'debian'
+      changed_when: "'INSTALLED:' in debian_install.stdout"
+
+    - name: Install monitoring packages on Alpine-based containers (apk, idempotent)
+      ansible.builtin.raw: |
+        set -e
+        MISSING=""
+        for pkg in {{ monitoring_packages | join(' ') }}; do
+          apk info -e "$pkg" >/dev/null 2>&1 || MISSING="$MISSING $pkg"
+        done
+        if [ -n "$MISSING" ]; then
+          apk add --no-cache $MISSING
+          echo "INSTALLED:$MISSING"
+        else
+          echo "ALREADY_PRESENT"
+        fi
+      register: alpine_install
+      when: container_os == 'alpine'
+      changed_when: "'INSTALLED:' in alpine_install.stdout"
+
+    - name: Fail if container OS family is unsupported
+      ansible.builtin.fail:
+        msg: "Unsupported OS family '{{ container_os }}' on {{ inventory_hostname }}"
+      when: container_os not in ['debian', 'alpine']
+
+    - name: Verify curl, htop, and netstat (net-tools) binaries are available
+      ansible.builtin.raw: |
+        set -e
+        printf "curl=%s\n" "$(command -v curl)"
+        printf "htop=%s\n" "$(command -v htop)"
+        printf "netstat=%s\n" "$(command -v netstat)"
+        curl --version | head -n 1
+      register: verify_tools
+      changed_when: false
+
+    - name: Report verified diagnostic tools
+      ansible.builtin.debug:
+        msg: "{{ verify_tools.stdout_lines }}"
