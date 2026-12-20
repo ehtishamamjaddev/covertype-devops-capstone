@@ -137,10 +137,15 @@ npm run build
 ## 8. AWS EC2 Deployment, Ansible Automation & Journal Manuscript (Modules 4 & 5)
 
 ### AWS EC2 Deployment (`deploy/aws-ec2/`)
+- **Live Public Deployment:**
+  - **Web UI (Angular + Nginx):** <http://3.26.215.229/>
+  - **PHP API Health (via Nginx proxy):** <http://3.26.215.229/api/health>
+  - **Model Metrics Endpoint:** <http://3.26.215.229/api/metrics>
+  - **Public DNS:** `ec2-3-26-215-229.ap-southeast-2.compute.amazonaws.com`
+  - **Instance:** `i-0a5663adc4b75301e` (`t3.small`, Ubuntu Server, `ap-southeast-2`, 20 GiB `gp3` EBS)
 - **Guide & Rules:** [deploy/aws-ec2/AWS_EC2_DEPLOYMENT.md](deploy/aws-ec2/AWS_EC2_DEPLOYMENT.md) · [deploy/aws-ec2/security-group-rules.json](deploy/aws-ec2/security-group-rules.json)
-- **Recommended Instance:** Ubuntu Server 24.04 LTS (`t3.small`, 20 GiB `gp3` EBS)
-- **Least-Privilege Security Group (`covertype-capstone-sg`):** TCP `22` (operator IP only), TCP `80`/`443` (`0.0.0.0/0`), TCP `8000` (optional direct PHP API check); port `5000` (`ml-service`) remains internal-only on `covertype-net`.
-- **One-Command Bootstrap:** [deploy/aws-ec2/ec2-bootstrap.sh](deploy/aws-ec2/ec2-bootstrap.sh) installs Docker Engine + Compose plugin, clones the repo, generates random secrets in `.env`, starts all 3 containers, and runs the 9-step E2E suite.
+- **Least-Privilege Security Group (`covertype-capstone-sg`):** TCP `22` (operator IP `154.192.21.127/32` only), TCP `80`/`443` (`0.0.0.0/0`); port `5000` (`ml-service`) remains internal-only on `covertype-net`.
+- **One-Command Bootstrap:** [deploy/aws-ec2/ec2-bootstrap.sh](deploy/aws-ec2/ec2-bootstrap.sh) installs Docker Engine + Compose plugin, clones the repo, generates random secrets in `.env`, starts all 3 containers, and runs the 9-step E2E suite (9/9 passed on EC2).
 
 ### Ansible Container Configuration Management (`ansible/`)
 - **Inventory:** [ansible/inventory.ini](ansible/inventory.ini) targets `covertype-ml-service`, `covertype-backend-php` (Debian), and `covertype-frontend` (Alpine) via `community.docker.docker` (no SSH daemon required inside containers).

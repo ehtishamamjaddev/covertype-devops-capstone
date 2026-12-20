@@ -5,7 +5,12 @@ set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/ehtishamamjaddev/covertype-devops-capstone.git}"
 APP_DIR="${APP_DIR:-/opt/covertype-devops-capstone}"
-PUBLIC_IP="$(curl -fsS --max-time 3 http://169.254.169.254/latest/meta-data/public-ipv4 || echo '127.0.0.1')"
+IMDS_TOKEN="$(curl -fsS -X PUT 'http://169.254.169.254/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' || true)"
+if [ -n "$IMDS_TOKEN" ]; then
+  PUBLIC_IP="$(curl -fsS --max-time 3 -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4 || echo '127.0.0.1')"
+else
+  PUBLIC_IP="$(curl -fsS --max-time 3 http://169.254.169.254/latest/meta-data/public-ipv4 || echo '127.0.0.1')"
+fi
 
 echo "[1/5] Installing Docker Engine and Docker Compose plugin..."
 export DEBIAN_FRONTEND=noninteractive
@@ -42,7 +47,7 @@ if [ ! -f .env ]; then
   sed -i "s|^FRONTEND_PORT=.*|FRONTEND_PORT=80|" .env
   sed -i "s|^APP_SECRET=.*|APP_SECRET=${APP_SECRET}|" .env
   sed -i "s|^DEMO_USER_PASSWORD=.*|DEMO_USER_PASSWORD=${DEMO_PASS}|" .env
-  sed -i "s|^CORS_ALLOWED_ORIGINS=.*|CORS_ALLOWED_ORIGINS=http://${PUBLIC_IP},http://${PUBLIC_IP}:80,http://${PUBLIC_IP}:8080|" .env
+  sed -i "s|^CORS_ALLOWED_ORIGINS=.*|CORS_ALLOWED_ORIGINS=http://${PUBLIC_IP},http://${PUBLIC_IP}:80,http://localhost:8080,http://127.0.0.1|" .env
 fi
 
 echo "[4/5] Building and launching all three services..."
