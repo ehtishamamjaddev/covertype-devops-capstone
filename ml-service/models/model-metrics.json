@@ -1,0 +1,42 @@
+{
+  "model": "Histogram Gradient Boosting",
+  "model_version": "1.0.0",
+  "split": "stratified 80/20 holdout",
+  "random_state": 42,
+  "training_rows": 464809,
+  "holdout_rows": 116203,
+  "features": 54,
+  "classes": {
+    "1": "Spruce / fir",
+    "2": "Lodgepole pine",
+    "3": "Ponderosa pine",
+    "4": "Cottonwood / willow",
+    "5": "Aspen",
+    "6": "Douglas-fir",
+    "7": "Krummholz"
+  },
+  "accuracy": 0.8826,
+  "balanced_accuracy": 0.8586,
+  "macro_f1": 0.8733,
+  "weighted_f1": 0.8823,
+  "comparison": [
+    {
+      "model": "Multinomial Logistic Regression (Baseline)",
+      "training_rows": 60000,
+      "fit_seconds": 16.44,
+      "accuracy": 0.6013,
+      "balanced_accuracy": 0.7087,
+      "macro_f1": 0.5069,
+      "weighted_f1": 0.6299
+    },
+    {
+      "model": "Histogram Gradient Boosting",
+      "training_rows": 464809,
+      "fit_seconds": 50.02,
+      "accuracy": 0.8826,
+      "balanced_accuracy": 0.8586,
+      "macro_f1": 0.8733,
+      "weighted_f1": 0.8823
+    }
+  ]
+}
