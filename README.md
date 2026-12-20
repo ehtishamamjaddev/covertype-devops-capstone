@@ -1,8 +1,6 @@
 # Fieldnote / Forest — Covertype Multi-Technology DevOps Capstone
 
-End-to-end, containerized full-stack research platform built for the **UCI Forest Cover Type (`covertype`)** classification project — implementing **Modules 1–3 (Steps 1–5 of the capstone pipeline: Research & Dataset → Multi-Tech Stack → Git & GitHub → Decoupled & E2E CI → Docker & Compose)**.
-
-> Modules 4 & 5 (AWS EC2 deployment, Ansible automation, and Overleaf LaTeX journal paper) are next-phase deliverables and intentionally outside this milestone.
+End-to-end, containerized full-stack research platform built for the **UCI Forest Cover Type (`covertype`)** classification project — implementing **all 5 Modules (Steps 1–8 of the capstone pipeline: Research & Dataset → Multi-Tech Stack → Git & GitHub → Decoupled & E2E CI → Docker & Compose → AWS EC2 → Ansible Automation → IEEE LaTeX Journal Manuscript)**.
 
 ## 1. Research Contribution & Dataset
 
@@ -57,6 +55,9 @@ Browser (http://localhost:8080)
 ├── ml-service/                   # Python 3.12 Flask + Gunicorn ML inference microservice
 ├── frontend/                     # Angular 22 UI + Nginx reverse proxy (ESLint, unit tests, Dockerfile)
 ├── dataset/                      # covertype.zip, notebook, DATA_DICTIONARY.md, preprocess.py
+├── ansible/                      # inventory.ini, install_monitoring.yml, ansible_run.log
+├── deploy/aws-ec2/               # ec2-bootstrap.sh, security-group-rules.json, AWS_EC2_DEPLOYMENT.md
+├── paper/                        # IEEE LaTeX source (main.tex, references.bib, figures/) + Journal_Manuscript.pdf
 ├── tests/e2e/test_e2e.py         # Live full-stack E2E integration tests
 ├── .github/workflows/
 │   ├── backend-ci.yml            # Pipeline 1: Independent PHP + ML CI (path-filtered)
@@ -133,8 +134,22 @@ npm run build
 - `develop` — active integration branch
 - `feature/*` — scoped feature branches merged into `develop` via PRs
 
-## 8. Roadmap (Next Steps — Modules 4 & 5)
+## 8. AWS EC2 Deployment, Ansible Automation & Journal Manuscript (Modules 4 & 5)
 
-- **Step 6 (AWS EC2):** Provision Ubuntu EC2 instance, configure least-privilege Security Group (22, 80, 443), deploy `compose.yaml`.
-- **Step 7 (Ansible):** Author `ansible/inventory.ini` and idempotent `ansible/install_monitoring.yml` playbook targeting running containers.
-- **Step 8 (Overleaf LaTeX Paper):** Compile target journal manuscript with a dedicated *System Architecture, DevOps Pipeline & Reproducibility* section.
+### AWS EC2 Deployment (`deploy/aws-ec2/`)
+- **Guide & Rules:** [deploy/aws-ec2/AWS_EC2_DEPLOYMENT.md](deploy/aws-ec2/AWS_EC2_DEPLOYMENT.md) · [deploy/aws-ec2/security-group-rules.json](deploy/aws-ec2/security-group-rules.json)
+- **Recommended Instance:** Ubuntu Server 24.04 LTS (`t3.small`, 20 GiB `gp3` EBS)
+- **Least-Privilege Security Group (`covertype-capstone-sg`):** TCP `22` (operator IP only), TCP `80`/`443` (`0.0.0.0/0`), TCP `8000` (optional direct PHP API check); port `5000` (`ml-service`) remains internal-only on `covertype-net`.
+- **One-Command Bootstrap:** [deploy/aws-ec2/ec2-bootstrap.sh](deploy/aws-ec2/ec2-bootstrap.sh) installs Docker Engine + Compose plugin, clones the repo, generates random secrets in `.env`, starts all 3 containers, and runs the 9-step E2E suite.
+
+### Ansible Container Configuration Management (`ansible/`)
+- **Inventory:** [ansible/inventory.ini](ansible/inventory.ini) targets `covertype-ml-service`, `covertype-backend-php` (Debian), and `covertype-frontend` (Alpine) via `community.docker.docker` (no SSH daemon required inside containers).
+- **Idempotent Playbook:** [ansible/install_monitoring.yml](ansible/install_monitoring.yml) installs and verifies `curl`, `htop`, and `net-tools` across both `apt-get` and `apk` in one execution.
+- **Verified Execution Log:** [ansible/ansible_run.log](ansible/ansible_run.log)
+  - **Run 1:** `ok=6 changed=1 unreachable=0 failed=0` on all 3 containers
+  - **Run 2 (Idempotency):** `ok=6 changed=0 unreachable=0 failed=0` on all 3 containers
+
+### Research Manuscript & Citation (`paper/`)
+- **Compiled PDF:** [paper/Journal_Manuscript.pdf](paper/Journal_Manuscript.pdf)
+- **LaTeX Source (Overleaf-ready IEEEtran):** [paper/main.tex](paper/main.tex) · [paper/references.bib](paper/references.bib) · [paper/generate_figures.py](paper/generate_figures.py)
+- **Target Format:** IEEE Transactions (`IEEEtran` journal template) including the dedicated *System Architecture, DevOps Pipeline & Reproducibility* section.
