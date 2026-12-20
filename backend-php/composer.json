@@ -1,0 +1,36 @@
+{
+  "name": "ehtishamamjaddev/covertype-backend-php",
+  "description": "Mandatory PHP 8.3 REST API orchestration backend for the Covertype DevOps Capstone Project.",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": "^8.3",
+    "ext-curl": "*",
+    "ext-json": "*",
+    "ext-pdo": "*",
+    "ext-pdo_sqlite": "*"
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^11.5"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "lint": "find src public tests -name '*.php' -exec php -l {} +",
+    "analyse": "phpstan analyse --configuration=phpstan.neon --no-progress",
+    "test": "phpunit --configuration=phpunit.xml"
+  },
+  "config": {
+    "sort-packages": true,
+    "optimize-autoloader": true
+  }
+}

@@ -1,0 +1,83 @@
+services:
+  ml-service:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    image: covertype-ml-service:${IMAGE_TAG:-1.0.0}
+    container_name: covertype-ml-service
+    restart: unless-stopped
+    environment:
+      FLASK_HOST: 0.0.0.0
+      FLASK_PORT: 5000
+      MODEL_PATH: /srv/ml/models/model_bundle.joblib
+      METRICS_PATH: /srv/ml/models/model-metrics.json
+    ports:
+      - "${ML_SERVICE_PORT:-5000}:5000"
+    networks:
+      - covertype-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5000/health | grep -Eq '\"model_loaded\":[[:space:]]*true'"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+
+  backend-php:
+    build:
+      context: ./backend-php
+      dockerfile: Dockerfile
+    image: covertype-backend-php:${IMAGE_TAG:-1.0.0}
+    container_name: covertype-backend-php
+    restart: unless-stopped
+    depends_on:
+      ml-service:
+        condition: service_healthy
+    environment:
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:5000}
+      DB_PATH: ${DB_PATH:-/var/lib/covertype/covertype.sqlite}
+      APP_SECRET: ${APP_SECRET:-change-me-in-local-env-file}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:4200,http://127.0.0.1:8080}
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-researcher@covertype.local}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-CovertypeDemo!2026}
+    ports:
+      - "${BACKEND_PORT:-8000}:80"
+    volumes:
+      - backend-data:/var/lib/covertype
+    networks:
+      - covertype-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/api/health | grep -Eq '\"model_loaded\":[[:space:]]*true'"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: covertype-frontend:${IMAGE_TAG:-1.0.0}
+    container_name: covertype-frontend
+    restart: unless-stopped
+    depends_on:
+      backend-php:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    networks:
+      - covertype-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+
+networks:
+  covertype-net:
+    driver: bridge
+    name: covertype-net
+
+volumes:
+  backend-data:
+    name: covertype-backend-data

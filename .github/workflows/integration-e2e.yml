@@ -1,0 +1,76 @@
+name: Integration & E2E Quality Gate
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-e2e:
+    name: Full-Stack Docker Compose E2E Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12 for E2E runner
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare .env from .env.example
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build and launch all containers
+        run: docker compose up -d --build
+
+      - name: Wait for all services to become healthy
+        run: |
+          for i in $(seq 1 36); do
+            unhealthy=$(docker compose ps --format json | python3 -c "
+          import json, sys
+          lines = [json.loads(l) for l in sys.stdin if l.strip()]
+          bad = [s['Service'] for s in lines if s.get('Health') not in ('healthy', '') or s.get('State') != 'running']
+          print(' '.join(bad))
+          ")
+            if [ -z "$unhealthy" ]; then
+              echo "All services are running and healthy!"
+              docker compose ps
+              exit 0
+            fi
+            echo "Attempt $i/36 waiting on: $unhealthy"
+            sleep 5
+          done
+          echo "Timed out waiting for healthy containers."
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Execute automated full-stack E2E tests
+        run: python3 tests/e2e/test_e2e.py
+
+      - name: Inspect container logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=120
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+  release-gate:
+    name: Deployment Gate (Blocked on E2E Failure)
+    needs: compose-e2e
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm E2E quality gate passed
+        run: echo "All decoupled and full-stack E2E assertions PASSED — deployment approved."
