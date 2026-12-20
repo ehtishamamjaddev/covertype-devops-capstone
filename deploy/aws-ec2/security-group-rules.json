@@ -1,0 +1,50 @@
+{
+  "SecurityGroupName": "covertype-capstone-sg",
+  "Description": "Least-privilege security group for Covertype Multi-Tech DevOps Capstone on AWS EC2",
+  "InboundRules": [
+    {
+      "Protocol": "tcp",
+      "FromPort": 22,
+      "ToPort": 22,
+      "Source": "YOUR_PUBLIC_IP/32",
+      "Purpose": "SSH administration restricted to operator IP"
+    },
+    {
+      "Protocol": "tcp",
+      "FromPort": 80,
+      "ToPort": 80,
+      "Source": "0.0.0.0/0",
+      "Purpose": "Public HTTP (Angular SPA + Nginx /api reverse proxy to PHP backend)"
+    },
+    {
+      "Protocol": "tcp",
+      "FromPort": 443,
+      "ToPort": 443,
+      "Source": "0.0.0.0/0",
+      "Purpose": "Public HTTPS (TLS termination when domain is attached)"
+    },
+    {
+      "Protocol": "tcp",
+      "FromPort": 8000,
+      "ToPort": 8000,
+      "Source": "0.0.0.0/0",
+      "Purpose": "Optional direct PHP backend API verification endpoint"
+    }
+  ],
+  "OutboundRules": [
+    {
+      "Protocol": "-1",
+      "FromPort": 0,
+      "ToPort": 0,
+      "Destination": "0.0.0.0/0",
+      "Purpose": "Allow Docker image pulls, apt updates, and GitHub clone"
+    }
+  ],
+  "InternalOnlyPorts": [
+    {
+      "Port": 5000,
+      "Service": "covertype-ml-service",
+      "Note": "Reachable only by backend-php over Docker bridge network covertype-net; NOT exposed in Security Group."
+    }
+  ]
+}

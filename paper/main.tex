@@ -1,0 +1,206 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{array}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{Reproducible Forest Cover Type Classification via a Multi-Technology DevOps Architecture: PHP Orchestration, Containerized ML Inference, Automated CI/CD Gates, and Idempotent Configuration Management}
+
+\author{Ehtisham~Amjad%
+\thanks{E.~Amjad is with the Department of Creative Technologies, Software Engineering Program (BSSE Semester VII, Fall 2026). Email: ehtishamamjad121@gmail.com. Source code, datasets, CI/CD workflows, Docker Compose configuration, Ansible playbooks, and this manuscript are publicly available at \url{https://github.com/ehtishamamjaddev/covertype-devops-capstone} (release tag \texttt{v1.0.0}).}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Operationalizing machine learning (ML) research prototypes into reliable, auditable, and publicly deployable web services remains a persistent barrier to computational reproducibility. In this paper, we present both an empirical multiclass classification study on the UCI Forest Cover Type (\textit{Covertype}) dataset ($N = 581{,}012$ cartographic observations, $54$ predictors, $7$ ecological cover classes) and a complete, production-oriented multi-technology DevOps lifecycle that transforms the offline research notebook into a containerized, continuously validated web platform. We benchmark a standardized Multinomial Logistic Regression baseline (trained on a stratified $60{,}000$-row subset) against a full-scale Histogram Gradient Boosting (\texttt{HistGradientBoostingClassifier}) pipeline trained on $464{,}809$ stratified rows and evaluated on a held-out test set of $116{,}203$ rows. Histogram Gradient Boosting achieves $88.26\%$ holdout accuracy, $85.86\%$ balanced accuracy, $87.33\%$ macro $F_1$, and $88.23\%$ weighted $F_1$—substantially outperforming the linear baseline ($60.13\%$ accuracy, $50.69\%$ macro $F_1$) while fitting in $50.02\,\text{s}$ and serializing to a compact $1.58\,\text{MB}$ artifact. We integrate this model into a three-service Docker Compose architecture combining an Angular~22 single-page interface behind Nginx ($74\,\text{MB}$), a mandatory PHP~8.3 REST API orchestration layer with SQLite persistence and HMAC-SHA256 authentication ($720\,\text{MB}$), and a Python~3.12 Flask/Gunicorn inference microservice ($698\,\text{MB}$). Three GitHub Actions pipelines enforce decoupled failure isolation alongside a combined full-stack end-to-end (E2E) quality gate (all $5/5$ CI jobs passing, $9/9$ live E2E assertions passing). Finally, we validate idempotent runtime configuration management across heterogeneous Debian and Alpine containers using Ansible (\texttt{changed=1} on initial run, \texttt{changed=0} on re-execution) and provide a least-privilege AWS EC2 deployment specification.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Forest Cover Type, Histogram Gradient Boosting, Reproducible Research, DevOps, Docker Compose, GitHub Actions, PHP, Angular, Ansible, MLOps.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Machine learning research artifacts frequently remain isolated inside exploratory Jupyter or Google Colab notebooks, making it difficult for peer reviewers, practitioners, and educators to verify claimed metrics, inspect input schemas, or interact with live predictions \cite{sculley2015hidden}. Closing this gap requires pairing rigorous empirical evaluation with disciplined software engineering practices: deterministic data preprocessing, multi-tier API boundaries, automated continuous integration and end-to-end testing (CI/CD), portable containerization, declarative cloud deployment, and idempotent configuration management \cite{merkel2014docker}.
+
+Forest cover classification from cartographic measurements is a classic, high-volume tabular benchmark introduced by Blackard and Dean \cite{blackard1999comparative} via the UCI \textit{Covertype} dataset \cite{uci_covertype}. The dataset presents practical engineering and modeling challenges: severe class imbalance (two dominant conifer classes account for over $85\%$ of all map cells, while \textit{Cottonwood/willow} accounts for under $0.5\%$), heterogeneous continuous and one-hot encoded categorical predictors, and over half a million rows requiring scalable training and low-latency inference serving.
+
+The contributions of this work are twofold:
+\begin{enumerate}
+    \item \textbf{Empirical Baseline-to-Boosting Evaluation:} A reproducible comparison of a class-balanced Multinomial Logistic Regression baseline and a Histogram Gradient Boosting classifier under an identical stratified 80/20 holdout split (\texttt{random\_state=42}), reporting accuracy, balanced accuracy, macro $F_1$, weighted $F_1$, and training runtime.
+    \item \textbf{End-to-End Multi-Technology DevOps Platform:} A containerized, fully tested research web platform uniting a mandatory PHP~8.3 REST API tier, a Python~3.12 ML inference microservice, and an Angular~22 frontend—governed by decoupled path-filtered CI pipelines, a combined Docker Compose E2E release gate, turnkey AWS EC2 deployment scripts, and idempotent Ansible container management.
+\end{enumerate}
+
+\section{Related Work}
+Blackard and Dean \cite{blackard1999comparative} established early benchmarks on the Roosevelt National Forest dataset comparing feed-forward neural networks against linear discriminant analysis, demonstrating that nonlinear decision boundaries significantly outperform linear separation of overlapping alpine and montane habitats. Breiman \cite{breiman2001random} introduced Random Forests, which later became a strong tabular ensemble baseline for cartographic classification. More recently, histogram-based gradient boosting frameworks such as LightGBM \cite{ke2017lightgbm} and scikit-learn's \texttt{HistGradientBoostingClassifier} \cite{pedregosa2011scikit} have reduced training time on hundreds of thousands of rows by binning continuous predictors into discrete histograms. From a systems perspective, Merkel \cite{merkel2014docker} documented how lightweight Linux containers eliminate environment drift, while Sculley et al.\ \cite{sculley2015hidden} highlighted the technical debt incurred when ML pipelines lack automated testing, strict schema validation, and explicit serving boundaries.
+
+\section{Dataset and Methodology}
+
+\subsection{UCI Forest Cover Type Dataset}
+The public UCI \textit{Covertype} archive (\texttt{dataset/covertype.zip}, $11.25\,\text{MB}$ compressed) comprises $581{,}012$ observations representing $30\,\text{m} \times 30\,\text{m}$ forest patches in Roosevelt National Forest, northern Colorado, USA \cite{uci_covertype}. Programmatic inspection via \texttt{dataset/preprocess.py} verified zero missing values and zero exact duplicate rows across $55$ columns ($54$ predictors and the integer target \texttt{Cover\_Type} $\in \{1,\dots,7\}$). Predictors consist of:
+\begin{itemize}
+    \item \textbf{10 continuous terrain features:} Elevation, Aspect, Slope, Horizontal and Vertical Distances to Hydrology, Horizontal Distance to Roadways, Hillshade indices (9~a.m., noon, 3~p.m.), and Horizontal Distance to Fire Points.
+    \item \textbf{4 binary wilderness area indicators:} Rawah, Neota, Comanche Peak, and Cache la Poudre (mutually exclusive one-hot encoding).
+    \item \textbf{40 binary soil type indicators:} USFS Ecological Landtype Units (ELUs 1--40, mutually exclusive one-hot encoding).
+\end{itemize}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/class_distribution.pdf}
+    \caption{Observed class distribution of the UCI \textit{Covertype} dataset ($N = 581{,}012$). Severe imbalance motivates reporting balanced accuracy and macro $F_1$ alongside overall accuracy.}
+    \label{fig:class_dist}
+\end{figure}
+
+As shown in Fig.~\ref{fig:class_dist}, class frequencies vary by nearly two orders of magnitude: \textit{Lodgepole pine} (class~2) and \textit{Spruce/fir} (class~1) dominate the dataset, whereas \textit{Cottonwood/willow} (class~4) and \textit{Aspen} (class~5) represent rare ecological niches. Consequently, overall accuracy alone can mask poor recall on minority classes; we therefore track balanced accuracy and macro-averaged $F_1$ as primary complementary metrics.
+
+\subsection{Preprocessing and Modeling Pipelines}
+The full dataset is partitioned using a stratified 80/20 holdout split (\texttt{random\_state=42}), yielding $464{,}809$ training rows and $116{,}203$ held-out test rows. All preprocessing transformers are fitted strictly on the training partition within scikit-learn \texttt{Pipeline} objects \cite{pedregosa2011scikit} to prevent data leakage:
+\begin{itemize}
+    \item \textbf{Multinomial Logistic Regression (Baseline):} Defensive median imputation and \texttt{StandardScaler} on continuous features, most-frequent imputation on binary indicators, followed by L-BFGS multinomial logistic regression (\texttt{class\_weight='balanced'}, \texttt{max\_iter=300}) fitted on a stratified $60{,}000$-row training subset for tractable CPU benchmarking.
+    \item \textbf{Histogram Gradient Boosting (Production Model):} Defensive median and most-frequent imputation (without feature scaling, as tree splits are scale-invariant) followed by \texttt{HistGradientBoostingClassifier} (\texttt{max\_iter=150}, \texttt{learning\_rate=0.1}, \texttt{max\_leaf\_nodes=31}, \texttt{l2\_regularization=1.0}, \texttt{random\_state=42}) fitted on all $464{,}809$ training rows.
+\end{itemize}
+The fitted production pipeline, canonical feature list, and class metadata are serialized with \texttt{joblib} compression (\texttt{compress=3}) into \texttt{ml-service/models/model\_bundle.joblib} ($1.58\,\text{MB}$), and evaluation metrics are written to \texttt{model-metrics.json} for live API exposure.
+
+\section{Experimental Results}
+
+Table~\ref{tab:metrics} and Fig.~\ref{fig:model_comp} summarize the holdout performance of both models evaluated on the identical $116{,}203$-row test partition.
+
+\begin{table}[t]
+\centering
+\caption{Holdout Performance Comparison on UCI Covertype ($N_{\text{test}} = 116{,}203$, Stratified 80/20 Split)}
+\label{tab:metrics}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Train Rows} & \textbf{Acc.} & \textbf{Bal.\ Acc.} & \textbf{Macro $F_1$} & \textbf{Fit (s)} \\
+\midrule
+Logistic Regression (Baseline) & $60{,}000$ & $0.6013$ & $0.7087$ & $0.5069$ & $16.44$ \\
+HistGradientBoosting (v1.0.0) & $464{,}809$ & $\mathbf{0.8826}$ & $\mathbf{0.8586}$ & $\mathbf{0.8733}$ & $50.02$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/model_comparison.pdf}
+    \caption{Comparison of holdout classification metrics between the class-balanced Multinomial Logistic Regression baseline and the production Histogram Gradient Boosting pipeline.}
+    \label{fig:model_comp}
+\end{figure}
+
+The Histogram Gradient Boosting pipeline improves overall accuracy by $+28.13$ percentage points ($0.6013 \rightarrow 0.8826$), balanced accuracy by $+14.99$ points ($0.7087 \rightarrow 0.8586$), and macro $F_1$ by $+36.64$ points ($0.5069 \rightarrow 0.8733$, weighted $F_1 = 0.8823$). The sharp macro $F_1$ gain reflects the linear model's high false-positive rate on rare classes when weighted equally under \texttt{class\_weight='balanced'}, whereas histogram-based trees capture nonlinear elevation--aspect--soil interactions cleanly across both majority and minority habitats.
+
+\section{System Architecture, DevOps Pipeline \& Reproducibility}
+
+To guarantee full reproducibility beyond static notebook outputs, the research model is deployed through a multi-technology architecture orchestrated by Docker Compose and protected by automated CI/CD gates (Fig.~\ref{fig:arch}).
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/architecture_pipeline.pdf}
+    \caption{End-to-end multi-technology DevOps architecture: decoupled and combined GitHub Actions pipelines gate a three-container Docker Compose runtime (\texttt{covertype-net} bridge network), managed idempotently by Ansible and ready for AWS EC2 deployment.}
+    \label{fig:arch}
+\end{figure*}
+
+\subsection{Multi-Technology Service Stack}
+The repository follows a monorepo layout separating the mandatory PHP backend, Python ML inference microservice, Angular frontend, dataset, Ansible playbooks, EC2 deployment scripts, and LaTeX manuscript:
+\begin{itemize}
+    \item \textbf{Mandatory PHP~8.3 Backend (\texttt{backend-php/}):} Built with Apache, Composer, and PDO SQLite persisted on a named Docker volume (\texttt{covertype-backend-data}). It exposes REST endpoints for HMAC-SHA256 bearer authentication (\texttt{/api/auth/register}, \texttt{/api/auth/login}, \texttt{/api/auth/me}), curated forest plot catalog records (\texttt{/api/plots}, \texttt{/api/plots/\{id\}}), prediction orchestration (\texttt{POST /api/predict}), user-scoped history management (\texttt{GET/DELETE /api/predictions}), health aggregation (\texttt{/api/health}), and model metrics proxying (\texttt{/api/metrics}). Strict schema validation rejects out-of-range terrain values or invalid one-hot selections prior to invoking the ML tier. Explicit CORS headers support cross-origin browser clients.
+    \item \textbf{Python~3.12 ML Microservice (\texttt{ml-service/}):} Serves the serialized $1.58\,\text{MB}$ scikit-learn pipeline via Flask and Gunicorn (2 workers, 2 threads) on internal port~$5000$, exposing \texttt{/health}, \texttt{/schema}, \texttt{/metrics}, and \texttt{POST /predict}.
+    \item \textbf{Angular~22 Frontend (\texttt{frontend/}):} Provides a responsive research workspace (\textit{Fieldnote / Forest}) with four views—Predict Cover Type, Plot Catalog, Prediction History, and Model \& Stack Status—plus an authentication modal. Served by Nginx~1.27 Alpine, which reverse-proxies \texttt{/api/*} to \texttt{http://backend-php:80} over the internal bridge network.
+\end{itemize}
+
+\subsection{Containerization and Docker Compose Orchestration}
+Each tier uses a dedicated multi-stage \texttt{Dockerfile} paired with a minimal \texttt{.dockerignore} file excluding caches, \texttt{vendor/}, \texttt{node\_modules/}, tests, and secrets. Semantic image tags (\texttt{:1.0.0}, \texttt{:v1.0.0}, and \texttt{:latest}) are applied consistently (Table~\ref{tab:containers}). All services communicate over the isolated bridge network \texttt{covertype-net} with startup ordering enforced via Docker healthchecks (\texttt{depends\_on: condition: service\_healthy}). Runtime configuration—including API URLs, CORS origins, database paths, signing secret, and demo account credentials—is injected exclusively through environment variables documented in \texttt{.env.example}.
+
+\begin{table}[t]
+\centering
+\caption{Containerized Service Specifications (\texttt{compose.yaml}, v1.0.0)}
+\label{tab:containers}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lllr@{}}
+\toprule
+\textbf{Service} & \textbf{Runtime Stack} & \textbf{Ports (Host:Ctr)} & \textbf{Image Size} \\
+\midrule
+\texttt{frontend} & Node 24 build $\rightarrow$ Nginx 1.27 Alpine & \texttt{8080:80} & $74\,\text{MB}$ \\
+\texttt{backend-php} & Composer 2 $\rightarrow$ PHP 8.3 Apache & \texttt{8000:80} & $720\,\text{MB}$ \\
+\texttt{ml-service} & Python 3.12 Slim + Gunicorn & \texttt{5000:5000}* & $698\,\text{MB}$ \\
+\bottomrule
+\multicolumn{4}{@{}l}{\footnotesize *Kept internal-only (closed in AWS Security Group) during public EC2 deployment.}
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Decoupled and Combined CI/CD Pipelines}
+Source control follows a structured branching model (\texttt{main}, \texttt{develop}, and \texttt{feature/covertype-docker-stack}) with release tag \texttt{v1.0.0}. Three GitHub Actions workflows enforce strict failure isolation and deployment gating (Table~\ref{tab:cicd}):
+\begin{enumerate}
+    \item \textbf{Independent Backend CI (\texttt{backend-ci.yml}):} Path-filtered exclusively to \texttt{backend-php/**} and \texttt{ml-service/**}. Executes Composer install, \texttt{php -l} syntax checks across all $11$ PHP files, PHPStan static analysis at level~6 ($0$ errors), PHPUnit~11.5.58 ($7$ tests, $31$ assertions), artifact archiving, and Python \texttt{pytest} ($6/6$ passed).
+    \item \textbf{Independent Frontend CI (\texttt{frontend-ci.yml}):} Path-filtered exclusively to \texttt{frontend/**}. Runs \texttt{npm ci}, ESLint, TypeScript type checking (\texttt{tsc --noEmit}), unit tests via Node~24's built-in test runner ($3/3$ passed), production Angular build ($271.60\,\text{kB}$ raw / $76.41\,\text{kB}$ transferred), and bundle archiving.
+    \item \textbf{Combined Integration \& E2E Gate (\texttt{integration-e2e.yml}):} Validates \texttt{compose.yaml}, builds and starts all three containers simultaneously, polls healthchecks until every service is healthy, runs a $9$-step automated end-to-end suite (\texttt{tests/e2e/test\_e2e.py}) covering SPA delivery, ML/PHP health, CORS headers, proxied metrics, registration/login/\texttt{me}, plot catalog retrieval, PHP-orchestrated ML inference, history persistence/deletion, and negative $400$ validation, and blocks the downstream \texttt{release-gate} job on any assertion failure.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Verified GitHub Actions Workflow Runs (\texttt{main} Branch, Tag \texttt{v1.0.0})}
+\label{tab:cicd}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{Workflow} & \textbf{Run ID} & \textbf{Jobs} & \textbf{Result} \\
+\midrule
+\texttt{backend-ci.yml} & \texttt{50623949818} & 2/2 (PHP, ML) & Success \\
+\texttt{frontend-ci.yml} & \texttt{50623949686} & 1/1 (Angular) & Success \\
+\texttt{integration-e2e.yml} & \texttt{50623949702} & 2/2 (E2E, Gate) & Success \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Ansible Container Configuration Management}
+Runtime package consistency across heterogeneous base images (Debian Trixie for \texttt{ml-service} and \texttt{backend-php}; Alpine Linux for \texttt{frontend}) is automated with Ansible Core~\texttt{2.21.7} via the \texttt{community.docker.docker} connection plugin—eliminating the need for SSH daemons inside application containers. The inventory (\texttt{ansible/inventory.ini}) groups all three live containers under \texttt{app\_containers}, and the playbook (\texttt{ansible/install\_monitoring.yml}) detects each container's OS family, installs \texttt{curl}, \texttt{htop}, and \texttt{net-tools} only when missing, and verifies binary availability. Table~\ref{tab:ansible} summarizes two consecutive executions recorded in \texttt{ansible/ansible\_run.log}, empirically confirming full idempotency (\texttt{changed=0} on Run~2).
+
+\begin{table}[t]
+\centering
+\caption{Ansible Playbook Execution \& Idempotency Proof (\texttt{install\_monitoring.yml})}
+\label{tab:ansible}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Container (OS)} & \textbf{Run 1 OK/Chg} & \textbf{Run 2 OK/Chg} & \textbf{Failed} & \textbf{Verified} \\
+\midrule
+\texttt{covertype-ml-service} (Debian) & 6 / 1 & 6 / \textbf{0} & 0 & \texttt{curl, htop, netstat} \\
+\texttt{covertype-backend-php} (Debian) & 6 / 1 & 6 / \textbf{0} & 0 & \texttt{curl, htop, netstat} \\
+\texttt{covertype-frontend} (Alpine) & 6 / 1 & 6 / \textbf{0} & 0 & \texttt{curl, htop, netstat} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{AWS EC2 Deployment Architecture}
+Public cloud hosting is codified under \texttt{deploy/aws-ec2/} for Ubuntu Server~24.04~LTS (\texttt{t3.small}, $20\,\text{GiB}$ gp3 EBS). The least-privilege Security Group (\texttt{security-group-rules.json}) permits inbound TCP~$22$ (restricted to the operator's IP), HTTP~$80$, HTTPS~$443$, and optional direct API verification port~$8000$, while keeping the Python ML service port~$5000$ strictly private inside \texttt{covertype-net}. The bootstrap script (\texttt{ec2-bootstrap.sh}) installs Docker Engine and the Compose plugin, clones the repository, generates cryptographically random \texttt{APP\_SECRET} and demo credentials into \texttt{.env}, launches the stack, and executes the $9$-step E2E verification suite against the deployed instance.
+
+\section{Limitations and Future Work}
+Three limitations merit discussion. First, the randomized stratified split does not isolate spatial autocorrelation between adjacent $30\,\text{m} \times 30\,\text{m}$ map cells; future evaluations should adopt spatially blocked cross-validation across wilderness areas. Second, while \texttt{HistGradientBoostingClassifier} substantially outperformed the linear baseline, exhaustive hyperparameter optimization and additional gradient-boosting libraries (e.g., XGBoost, LightGBM) remain promising avenues for improving minority-class recall. Third, the current AWS deployment kit targets a single EC2 host with SQLite persistence; migrating to managed RDS PostgreSQL, automated TLS via Let's Encrypt, and continuous deployment (CD) over SSH/OIDC on release tags would strengthen production availability.
+
+\section{Conclusion}
+This paper demonstrated an end-to-end reproducible research workflow uniting multiclass forest cover prediction with modern multi-technology DevOps engineering. On the UCI \textit{Covertype} dataset ($N = 581{,}012$), our Histogram Gradient Boosting pipeline achieved $88.26\%$ holdout accuracy and $87.33\%$ macro $F_1$, outperforming a standardized Multinomial Logistic Regression baseline by $+36.64$ macro $F_1$ points. By packaging the model alongside a PHP~8.3 REST API and Angular~22 UI in multi-stage Docker containers, enforcing decoupled and combined GitHub Actions quality gates ($5/5$ jobs green, $9/9$ E2E checks passing), verifying idempotent Ansible configuration across Debian and Alpine containers (\texttt{changed=0} on re-run), and codifying least-privilege AWS EC2 deployment, the complete system is transparent, verifiable, and ready for peer review.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
