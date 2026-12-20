@@ -1,0 +1,67 @@
+{
+  "rows": 581012,
+  "columns": 55,
+  "features": 54,
+  "missing_values": 0,
+  "duplicate_rows": 0,
+  "classes": {
+    "1": "Spruce / fir",
+    "2": "Lodgepole pine",
+    "3": "Ponderosa pine",
+    "4": "Cottonwood / willow",
+    "5": "Aspen",
+    "6": "Douglas-fir",
+    "7": "Krummholz"
+  },
+  "class_counts": {
+    "1": 211840,
+    "2": 283301,
+    "3": 35754,
+    "4": 2747,
+    "5": 9493,
+    "6": 17367,
+    "7": 20510
+  },
+  "continuous_ranges": {
+    "Elevation": {
+      "min": 1859,
+      "max": 3858
+    },
+    "Aspect": {
+      "min": 0,
+      "max": 360
+    },
+    "Slope": {
+      "min": 0,
+      "max": 66
+    },
+    "Horizontal_Distance_To_Hydrology": {
+      "min": 0,
+      "max": 1397
+    },
+    "Vertical_Distance_To_Hydrology": {
+      "min": -173,
+      "max": 601
+    },
+    "Horizontal_Distance_To_Roadways": {
+      "min": 0,
+      "max": 7117
+    },
+    "Hillshade_9am": {
+      "min": 0,
+      "max": 254
+    },
+    "Hillshade_Noon": {
+      "min": 0,
+      "max": 254
+    },
+    "Hillshade_3pm": {
+      "min": 0,
+      "max": 254
+    },
+    "Horizontal_Distance_To_Fire_Points": {
+      "min": 0,
+      "max": 7173
+    }
+  }
+}
