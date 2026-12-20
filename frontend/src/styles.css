@@ -1,0 +1,37 @@
+:root {
+  --bg: #f3f5ef;
+  --surface: #ffffff;
+  --surface-alt: #ebf0e6;
+  --ink: #1a281d;
+  --ink-muted: #506154;
+  --accent: #245b38;
+  --accent-hover: #1b452a;
+  --accent-soft: #dceadf;
+  --border: #d2dcd3;
+  --danger: #9f2d20;
+  --danger-soft: #fdeceb;
+  --warning: #8f5a08;
+  --warning-soft: #fef5e3;
+  --radius: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}

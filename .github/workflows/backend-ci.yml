@@ -1,0 +1,96 @@
+name: Backend CI (PHP + ML Service)
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    paths:
+      - "backend-php/**"
+      - "ml-service/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "backend-php/**"
+      - "ml-service/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php-backend:
+    name: PHP 8.3 Lint, PHPStan & PHPUnit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-php
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, json, pdo, pdo_sqlite
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Validate PHP syntax (php -l)
+        run: find src public tests -name "*.php" -exec php -l {} +
+
+      - name: Static analysis (PHPStan)
+        run: ./vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress
+
+      - name: Execute PHPUnit tests
+        run: ./vendor/bin/phpunit --configuration=phpunit.xml --log-junit phpunit-report.xml
+
+      - name: Archive PHP backend artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-ci-artifacts
+          path: |
+            backend-php/src/
+            backend-php/public/
+            backend-php/composer.json
+            backend-php/phpunit-report.xml
+          retention-days: 7
+
+  ml-service:
+    name: Python 3.12 ML Microservice Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ml-service/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run pytest unit tests
+        run: python -m pytest -q tests --junitxml=pytest-report.xml
+
+      - name: Archive ML test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ml-service-ci-artifacts
+          path: |
+            ml-service/models/model-metrics.json
+            ml-service/pytest-report.xml
+          retention-days: 7
